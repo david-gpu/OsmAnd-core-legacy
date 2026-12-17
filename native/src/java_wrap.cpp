@@ -543,6 +543,7 @@ jfieldID jfield_RoutingContext_targetRoadId = NULL;
 jfieldID jfield_RoutingContext_targetSegmentInd = NULL;
 jfieldID jfield_RoutingContext_targetTransportStop = NULL;
 jfieldID jfield_RoutingContext_publicTransport = NULL;
+jfieldID jfield_RoutingContext_leftSideNavigation = NULL;
 jfieldID jfield_RoutingContext_config = NULL;
 jfieldID jfield_RoutingContext_precalculatedRouteDirection = NULL;
 jfieldID jfield_RoutingContext_calculationProgress = NULL;
@@ -660,6 +661,9 @@ jfieldID jfield_GeneralRouter_maxSpeed = NULL;
 jfieldID jfield_GeneralRouter_maxVehicleSpeed = NULL;
 jfieldID jfield_GeneralRouter_heightObstacles = NULL;
 jfieldID jfield_GeneralRouter_shortestRoute = NULL;
+jfieldID jfield_GeneralRouter_conflictLaneTime = NULL;
+jfieldID jfield_GeneralRouter_conflictLaneChangeTime = NULL;
+jfieldID jfield_GeneralRouter_conflictExemptHighwaysValue = NULL;
 jfieldID jfield_GeneralRouter_objectAttributes = NULL;
 jfieldID jfield_GeneralRouter_hhNativeFilter = NULL;
 jfieldID jfield_GeneralRouter_hhNativeParameterValues = NULL;
@@ -978,6 +982,7 @@ void loadJniRenderingContext(JNIEnv* env) {
 	jfield_RoutingContext_targetSegmentInd = getFid(env, jclass_RoutingContext, "targetSegmentInd", "I");
 	jfield_RoutingContext_targetTransportStop = getFid(env, jclass_RoutingContext, "targetTransportStop", "Z");
 	jfield_RoutingContext_publicTransport = getFid(env, jclass_RoutingContext, "publicTransport", "Z");
+	jfield_RoutingContext_leftSideNavigation = getFid(env, jclass_RoutingContext, "leftSideNavigation", "Z");
 	jfield_RoutingContext_nativeRoutingContext = getFid(env, jclass_RoutingContext, "nativeRoutingContext", "J");
 	jfield_RoutingContext_keepNativeRoutingContext =
 		getFid(env, jclass_RoutingContext, "keepNativeRoutingContext", "Z");
@@ -1148,6 +1153,10 @@ void loadJniRenderingContext(JNIEnv* env) {
 	jfield_GeneralRouter_maxVehicleSpeed = getFid(env, jclass_GeneralRouter, "maxVehicleSpeed", "F");
 	jfield_GeneralRouter_heightObstacles = getFid(env, jclass_GeneralRouter, "heightObstacles", "Z");
 	jfield_GeneralRouter_shortestRoute = getFid(env, jclass_GeneralRouter, "shortestRoute", "Z");
+	jfield_GeneralRouter_conflictLaneTime = getFid(env, jclass_GeneralRouter, "conflictLaneTime", "D");
+	jfield_GeneralRouter_conflictLaneChangeTime = getFid(env, jclass_GeneralRouter, "conflictLaneChangeTime", "D");
+	jfield_GeneralRouter_conflictExemptHighwaysValue =
+		getFid(env, jclass_GeneralRouter, "conflictExemptHighwaysValue", "Ljava/lang/String;");
 	jfield_GeneralRouter_objectAttributes = getFid(env, jclass_GeneralRouter, "objectAttributes",
 												   "[Lnet/osmand/router/GeneralRouter$RouteAttributeContext;");
 	jfield_GeneralRouter_hhNativeFilter = getFid(env, jclass_GeneralRouter, "hhNativeFilter", "[Ljava/lang/String;");
@@ -1925,6 +1934,16 @@ void parseRouteConfiguration(JNIEnv* ienv, SHARED_PTR<RoutingConfiguration> rCon
 	rConfig->router->maxVehicleSpeed = ienv->GetFloatField(router, jfield_GeneralRouter_maxVehicleSpeed);
 	rConfig->router->heightObstacles = ienv->GetBooleanField(router, jfield_GeneralRouter_heightObstacles);
 	rConfig->router->shortestRoute = ienv->GetBooleanField(router, jfield_GeneralRouter_shortestRoute);
+	{
+		jstring jExempt = (jstring) ienv->GetObjectField(router, jfield_GeneralRouter_conflictExemptHighwaysValue);
+		string exempt = jExempt ? getString(ienv, jExempt) : "";
+		if (jExempt) {
+			ienv->DeleteLocalRef(jExempt);
+		}
+		rConfig->router->setConflictConfiguration(
+			ienv->GetDoubleField(router, jfield_GeneralRouter_conflictLaneTime),
+			ienv->GetDoubleField(router, jfield_GeneralRouter_conflictLaneChangeTime), exempt);
+	}
 	rConfig->router->setProfile(parseGeneralRouterProfile(rConfig->routerName, GeneralRouterProfile::CAR));
 
 	jobjectArray jhhNativeFilter = (jobjectArray)ienv->GetObjectField(router, jfield_GeneralRouter_hhNativeFilter);
@@ -2102,6 +2121,7 @@ RoutingContext* getRoutingContext(JNIEnv* ienv, jobject jCtx, jfloat initDirecti
 	c->basemap = basemap;
 	c->setConditionalTime(c->config->routeCalculationTime);
 	c->publicTransport = ienv->GetBooleanField(jCtx, jfield_RoutingContext_publicTransport);
+	c->leftSideNavigation = ienv->GetBooleanField(jCtx, jfield_RoutingContext_leftSideNavigation);
 	ienv->DeleteLocalRef(jRouteConfig);
 	return c;
 }
@@ -2337,6 +2357,16 @@ void parseTransportRoutingConfiguration(JNIEnv* ienv, shared_ptr<TransportRoutin
 	rConfig->router->defaultSpeed = ienv->GetFloatField(router, jfield_GeneralRouter_defaultSpeed);
 	rConfig->router->maxSpeed = ienv->GetFloatField(router, jfield_GeneralRouter_maxSpeed);
 	rConfig->router->maxVehicleSpeed = ienv->GetFloatField(router, jfield_GeneralRouter_maxVehicleSpeed);
+	{
+		jstring jExempt = (jstring) ienv->GetObjectField(router, jfield_GeneralRouter_conflictExemptHighwaysValue);
+		string exempt = jExempt ? getString(ienv, jExempt) : "";
+		if (jExempt) {
+			ienv->DeleteLocalRef(jExempt);
+		}
+		rConfig->router->setConflictConfiguration(
+			ienv->GetDoubleField(router, jfield_GeneralRouter_conflictLaneTime),
+			ienv->GetDoubleField(router, jfield_GeneralRouter_conflictLaneChangeTime), exempt);
+	}
 
 	jobjectArray objectAttributes = (jobjectArray)ienv->GetObjectField(router, jfield_GeneralRouter_objectAttributes);
 	for (int i = 0; i < ienv->GetArrayLength(objectAttributes); i++) {

@@ -6,6 +6,7 @@
 
 #include "Logging.h"
 #include "binaryRead.h"
+#include "junctionConflictModel.h"
 #include "routePlannerFrontEnd.h"
 #include "routingContext.h"
 
@@ -133,7 +134,8 @@ SHARED_PTR<RouteSegment> processIntersections(RoutingContext* ctx, SEGMENTS_QUEU
 
 bool processOneRoadIntersection(RoutingContext* ctx, bool reverseWaySearch, SEGMENTS_QUEUE& graphSegments,
 								VISITED_MAP& visitedSegments, const SHARED_PTR<RouteSegment>& segment,
-								const SHARED_PTR<RouteSegment>& next, bool nullGraph = false);
+								const SHARED_PTR<RouteSegment>& next, bool nullGraph = false,
+								float conflictCost = 0);
 
 long calculateSizeOfSearchMaps(SEGMENTS_QUEUE& graphDirectSegments, SEGMENTS_QUEUE& graphReverseSegments,
 							   VISITED_MAP& visitedDirectSegments, VISITED_MAP& visitedOppositeSegments) {
@@ -852,6 +854,70 @@ bool proccessRestrictions(RoutingContext* ctx, const SHARED_PTR<RouteSegment>& s
 	return true;
 }
 
+static bool isRootSegmentAtNode(RoutingContext* ctx, const SHARED_PTR<RouteSegment>& currentSegment,
+								bool reverseWaySearch, int x, int y) {
+	if (!currentSegment || currentSegment->getParentRoute() != nullptr) {
+		return false;
+	}
+	if (reverseWaySearch) {
+		return ctx->targetX == x && ctx->targetY == y;
+	}
+	return ctx->startX == x && ctx->startY == y;
+}
+
+static void processConflictOutgoing(RoutingContext* ctx, SEGMENTS_QUEUE& graphSegments,
+									VISITED_MAP& visitedSegments, const SHARED_PTR<RouteSegment>& currentSegment,
+									const SHARED_PTR<RouteSegment>& next, bool reverseWaySearch,
+									const JunctionConflictModel& conflictModel,
+									const JunctionConflictNodeContext& nodeContext, bool rootAtNode,
+									bool positiveDirection) {
+	if (!next) {
+		return;
+	}
+	SHARED_PTR<RouteSegment> outgoing = RouteSegment::initRouteSegment(next, positiveDirection);
+	if (!outgoing) {
+		return;
+	}
+	float movementCost = 0;
+	if (!rootAtNode) {
+		SHARED_PTR<RouteSegment> incomingForCost = reverseWaySearch ? outgoing : currentSegment;
+		SHARED_PTR<RouteSegment> outgoingForCost = reverseWaySearch ? currentSegment : outgoing;
+		JunctionConflictMovementCost cost = conflictModel.calculateMovementCost(
+			nodeContext, incomingForCost, outgoingForCost, reverseWaySearch);
+		movementCost = (float) cost.totalSeconds;
+	}
+	processOneRoadIntersection(ctx, reverseWaySearch, graphSegments, visitedSegments, currentSegment,
+							   outgoing, false, movementCost);
+}
+
+static SHARED_PTR<RouteSegment> processConflictIntersection(
+	RoutingContext* ctx, SEGMENTS_QUEUE& graphSegments, VISITED_MAP& visitedSegments,
+	const SHARED_PTR<RouteSegment>& currentSegment,
+	std::vector<SHARED_PTR<RouteSegment>>& connectedNextSegments, bool reverseWaySearch,
+	const JunctionConflictModel& conflictModel, const JunctionConflictNodeContext& nodeContext,
+	int x, int y) {
+	bool rootAtNode = isRootSegmentAtNode(ctx, currentSegment, reverseWaySearch, x, y);
+	bool thereAreRestrictions = proccessRestrictions(ctx, currentSegment, connectedNextSegments, reverseWaySearch);
+	const std::vector<SHARED_PTR<RouteSegment>>* candidates = &connectedNextSegments;
+	if (thereAreRestrictions) {
+		candidates = &ctx->segmentsToVisitPrescripted;
+		if (TRACE_ROUTING) {
+			OsmAnd::LogPrintf(OsmAnd::LogSeverityLevel::Debug, " %d >> There are restrictions",
+							  currentSegment->segmentEnd);
+		}
+	}
+	for (const SHARED_PTR<RouteSegment>& segment : *candidates) {
+		if (!segment) {
+			continue;
+		}
+		processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, segment, reverseWaySearch,
+								conflictModel, nodeContext, rootAtNode, true);
+		processConflictOutgoing(ctx, graphSegments, visitedSegments, currentSegment, segment, reverseWaySearch,
+								conflictModel, nodeContext, rootAtNode, false);
+	}
+	return nullptr;
+}
+
 SHARED_PTR<RouteSegment> processIntersections(RoutingContext* ctx, SEGMENTS_QUEUE& graphSegments,
 											  VISITED_MAP& visitedSegments, const SHARED_PTR<RouteSegment>& currentSegment,
 											  bool reverseWaySearch, bool doNotAddIntersections) {
@@ -864,6 +930,19 @@ SHARED_PTR<RouteSegment> processIntersections(RoutingContext* ctx, SEGMENTS_QUEU
 	// reassign @distanceToEnd to make it correct for visited segment
 	currentSegment->distanceToEnd = distanceToEnd;
 	auto connectedNextSegments = ctx->loadRouteSegment(x, y, reverseWaySearch);
+	if (!doNotAddIntersections && ctx->config && ctx->config->router) {
+		const JunctionConflictConfiguration& conflictConfig = ctx->config->router->getConflictConfiguration();
+		if (conflictConfig.isEnabled()) {
+			JunctionConflictModel conflictModel(conflictConfig);
+			JunctionConflictNodeContext nodeContext = conflictModel.buildNodeContext(
+				ctx, currentSegment, connectedNextSegments, x, y, reverseWaySearch);
+			if (nodeContext.isConflictNode()) {
+				return processConflictIntersection(ctx, graphSegments, visitedSegments, currentSegment,
+												   connectedNextSegments, reverseWaySearch, conflictModel,
+												   nodeContext, x, y);
+			}
+		}
+	}
 	bool directionAllowed = true;
 	bool singleRoad = true;
 	for (auto& roadIter : connectedNextSegments) {
@@ -1114,7 +1193,7 @@ void attachConnectedRoads(RoutingContext* ctx, vector<SHARED_PTR<RouteSegmentRes
 
 bool processOneRoadIntersection(RoutingContext* ctx, bool reverseWaySearch, SEGMENTS_QUEUE& graphSegments,
 								VISITED_MAP& visitedSegments, const SHARED_PTR<RouteSegment>& segment,
-								const SHARED_PTR<RouteSegment>& next, bool isNullGraph) {
+								const SHARED_PTR<RouteSegment>& next, bool isNullGraph, float conflictCost) {
 	if (next) {
 		if (!checkMovementAllowed(ctx, reverseWaySearch, next)) {
 			return false;
@@ -1128,7 +1207,7 @@ bool processOneRoadIntersection(RoutingContext* ctx, bool reverseWaySearch, SEGM
 		if (obstaclesTime < 0) {
 			return false;
 		}
-		float distFromStart = obstaclesTime + segment->distanceFromStart;
+		float distFromStart = obstaclesTime + segment->distanceFromStart + conflictCost;
 		const auto visIt = visitedSegments.find(calculateRoutePointId(next));
 		if (visIt != visitedSegments.end() && visIt->second) {
 			const auto& visitedSeg = visIt->second;
@@ -1237,6 +1316,7 @@ vector<SHARED_PTR<RouteSegmentResult>> convertFinalSegmentToResults(RoutingConte
 }
 
 vector<SHARED_PTR<RouteSegmentResult>> searchRouteInternal(RoutingContext* ctx, bool leftSideNavigation) {
+	ctx->leftSideNavigation = leftSideNavigation;
 	SHARED_PTR<RouteSegmentPoint> start =
 		findRouteSegment(ctx->startX, ctx->startY, ctx, ctx->publicTransport && ctx->startTransportStop,
 						ctx->startRoadId, ctx->startSegmentInd);

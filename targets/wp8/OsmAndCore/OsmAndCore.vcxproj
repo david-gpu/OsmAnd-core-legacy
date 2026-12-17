@@ -131,6 +131,7 @@
   <ItemGroup>
     <ClCompile Include="..\..\..\native\src\binaryRead.cpp" />
     <ClCompile Include="..\..\..\native\src\binaryRoutePlanner.cpp" />
+    <ClCompile Include="..\..\..\native\src\junctionConflictModel.cpp" />
     <ClCompile Include="..\..\..\native\src\common.cpp" />
     <ClCompile Include="..\..\..\native\src\ElapsedTimer.cpp" />
     <ClCompile Include="..\..\..\native\src\mapObjects.cpp" />
@@ -147,6 +148,7 @@
     <ClInclude Include="..\..\..\native\include\Logging.h" />
     <ClInclude Include="..\..\..\native\src\binaryRead.h" />
     <ClInclude Include="..\..\..\native\src\binaryRoutePlanner.h" />
+    <ClInclude Include="..\..\..\native\src\junctionConflictModel.h" />
     <ClInclude Include="..\..\..\native\src\common2.h" />
     <ClInclude Include="..\..\..\native\src\Internal.h" />
     <ClInclude Include="..\..\..\native\src\ElapsedTimer.h" />

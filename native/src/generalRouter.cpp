@@ -4,6 +4,8 @@
 #include "generalRouter.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <cctype>
 #include <sstream>
 
 #include "Logging.h"
@@ -32,6 +34,26 @@ const char* GeneralRouterConstants::MIN_SPEED = "min_speed";
 const char* GeneralRouterConstants::MAX_SPEED = "max_speed";
 
 static const bool USE_CACHE = true;
+
+static double parseConflictWeight(const MAP_STR_STR& params, const string& key) {
+	auto it = params.find(key);
+	if (it == params.end() || it->second.empty()) {
+		return 0;
+	}
+	const char* str = it->second.c_str();
+	char* end = nullptr;
+	double value = strtod(str, &end);
+	if (end == str) {
+		return 0;
+	}
+	while (*end != '\0' && std::isspace((unsigned char) *end)) {
+		end++;
+	}
+	if (*end != '\0' || !std::isfinite(value) || value < 0) {
+		return 0;
+	}
+	return value;
+}
 
 GeneralRouter::GeneralRouter()
 	: profile(GeneralRouterProfile::CAR), _restrictionsAware(true), heightObstacles(false), sharpTurn(.0),
@@ -77,6 +99,9 @@ GeneralRouter::GeneralRouter(const GeneralRouter& parent, const MAP_STR_STR& par
 	parameters = parent.parameters;
 	parametersList = parent.parametersList;
 	profileName = parent.profileName;
+	conflictLaneTime = parseConflictWeight(params, "conflict_lane_time");
+	conflictLaneChangeTime = parseConflictWeight(params, "conflict_lane_change_time");
+	updateConflictConfiguration();
 
 	for (int i = 0; i < (int)RouteDataObjectAttribute::COUNT; i++) {
 		newRouteAttributeContext(parent.objectAttributes[i], params);
@@ -225,7 +250,23 @@ void GeneralRouter::addAttribute(string k, string v) {
 		shortWaySlightTurn = parseFloat(attributes, k, shortWaySlightTurn);
 	} else if (k == "shortWayRoundaboutTurn") {
 		shortWayRoundaboutTurn = parseFloat(attributes, k, shortWayRoundaboutTurn);
+	} else if (k == "conflictExemptHighways") {
+		conflictExemptHighwaysValue = v;
+		updateConflictConfiguration();
 	}
+}
+
+void GeneralRouter::updateConflictConfiguration() {
+	conflictConfiguration = JunctionConflictConfiguration(conflictLaneTime, conflictLaneChangeTime,
+														  conflictExemptHighwaysValue);
+}
+
+void GeneralRouter::setConflictConfiguration(double laneTime, double laneChangeTime,
+											 const string& exemptHighways) {
+	conflictLaneTime = laneTime;
+	conflictLaneChangeTime = laneChangeTime;
+	conflictExemptHighwaysValue = exemptHighways;
+	updateConflictConfiguration();
 }
 
 void toStr(std::ostringstream& s, UNORDERED(set) < string > &v) {

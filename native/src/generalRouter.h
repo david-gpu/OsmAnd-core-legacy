@@ -5,6 +5,7 @@
 
 #include "CommonCollections.h"
 #include "binaryRead.h"
+#include "junctionConflictModel.h"
 #include "boost/dynamic_bitset.hpp"
 #include "boost/functional/hash.hpp"
 #include "commonOsmAndCore.h"
@@ -428,6 +429,10 @@ class GeneralRouter {
 	double defaultSpeed;
 	double maxSpeed;
 	double maxVehicleSpeed;
+	double conflictLaneTime = 0;
+	double conflictLaneChangeTime = 0;
+	string conflictExemptHighwaysValue;
+	JunctionConflictConfiguration conflictConfiguration;
 	UNORDERED(set)<int64_t> impassableRoadIds;
 	bool shortestRoute;
 	bool allowPrivate;
@@ -511,6 +516,14 @@ class GeneralRouter {
 	std::vector<RoutingParameter> getParametersList(const string& derivedProfile);
 
 	void addAttribute(string k, string v);
+
+	void updateConflictConfiguration();
+
+	void setConflictConfiguration(double laneTime, double laneChangeTime, const string& exemptHighways);
+
+	const JunctionConflictConfiguration& getConflictConfiguration() const {
+		return conflictConfiguration;
+	}
 
 	bool containsAttribute(string attribute);
 

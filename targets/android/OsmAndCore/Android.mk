@@ -54,6 +54,7 @@ LOCAL_SRC_FILES := \
 	$(OSMAND_CORE_RELATIVE)/src/binaryRead.cpp \
 	$(OSMAND_CORE_RELATIVE)/src/generalRouter.cpp \
 	$(OSMAND_CORE_RELATIVE)/src/binaryRoutePlanner.cpp \
+	$(OSMAND_CORE_RELATIVE)/src/junctionConflictModel.cpp \
 	$(OSMAND_CORE_RELATIVE)/src/transportRouteResultSegment.cpp \
 	$(OSMAND_CORE_RELATIVE)/src/transportRoutingObjects.cpp \
 	$(OSMAND_CORE_RELATIVE)/src/transportRouteSegment.cpp \

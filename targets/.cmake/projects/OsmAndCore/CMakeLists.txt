@@ -92,6 +92,7 @@ add_library(osmand SHARED
 	"${ROOT}/src/precalculatedRouteDirection.cpp"
 	"${ROOT}/src/generalRouter.cpp"
 	"${ROOT}/src/binaryRoutePlanner.cpp"
+	"${ROOT}/src/junctionConflictModel.cpp"
 	"${ROOT}/src/transportRouteResultSegment.cpp"
 	"${ROOT}/src/transportRoutingObjects.cpp"
 	"${ROOT}/src/transportRouteSegment.cpp"
